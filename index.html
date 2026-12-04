@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice Swap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Figtree:wght@400;600;700&display=swap">
+<style>
+/* Layout: one narrow column, a big record button as the centrepiece, steps stacked below. */
+:root {
+  --bg: #fff7d6; --card: #ffffff; --ink: #1d1a12; --soft: #6b6350; --line: #eadfb6;
+  --pop: #ff4f8b; --pop-ink: #ffffff; --wash: #ffe3ee; --ok: #1f8a55;
+  --f-display: "Archivo Black", "Arial Black", Impact, sans-serif;
+  --f-body: "Figtree", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #17140c; --card: #221e13; --ink: #f6eed4; --soft: #b3a988; --line: #3a3322; --pop: #ff6b9d; --pop-ink: #1a0710; --wash: #3a1726; --ok: #5bd193; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 var(--f-body);
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+main { max-width: 30rem; margin: 0 auto; display: grid; gap: 20px; }
+h1 { font: 2.6rem/0.95 var(--f-display); margin: 0; letter-spacing: -0.02em; }
+h1 span { color: var(--pop); }
+.sub { color: var(--soft); margin: 6px 0 0; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: grid; gap: 14px; }
+h2 { font: 0.8rem/1 var(--f-body); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); margin: 0; }
+.rec-row { display: flex; align-items: center; gap: 16px; }
+#recBtn { width: 84px; height: 84px; border-radius: 50%; border: 6px solid var(--wash); background: var(--pop); color: var(--pop-ink); font: 700 0.95rem var(--f-body); cursor: pointer; flex: none; }
+#recBtn.on { animation: pulse 1s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--pop) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { #recBtn.on { animation: none; } }
+.rec-info { display: grid; gap: 4px; min-width: 0; }
+#timer { font: 1.6rem var(--f-display); font-variant-numeric: tabular-nums; }
+.or { color: var(--soft); font-size: .95rem; }
+label.file { color: var(--pop); font-weight: 700; cursor: pointer; text-decoration: underline; }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.preset { font: 700 1rem var(--f-body); padding: 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; text-align: left; }
+.preset small { display: block; font-weight: 400; color: var(--soft); font-size: .8rem; }
+.preset[aria-pressed=true] { border-color: var(--pop); background: var(--wash); }
+.slider { display: grid; gap: 4px; }
+.slider div { display: flex; justify-content: space-between; font-weight: 600; font-size: .95rem; }
+.slider output { font-variant-numeric: tabular-nums; color: var(--soft); }
+input[type=range] { width: 100%; accent-color: var(--pop); }
+.btn { font: 700 1.05rem var(--f-body); padding: 14px 18px; border-radius: 14px; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; width: 100%; }
+.btn.pop { background: var(--pop); color: var(--pop-ink); }
+.btn:disabled { opacity: .4; cursor: default; }
+.row { display: flex; gap: 8px; }
+audio, video { width: 100%; border-radius: 12px; }
+video { max-height: 50vh; background: #000; }
+#status { min-height: 1.5em; color: var(--soft); font-size: .95rem; }
+#status.err { color: var(--pop); }
+.tip { font-size: .85rem; color: var(--soft); margin: 0; }
+:focus-visible { outline: 3px solid var(--pop); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Voice<br><span>Swap</span></h1>
+    <p class="sub">Record yourself, pick a voice, send it on Snapchat.</p>
+  </header>
+
+  <section aria-labelledby="h-in">
+    <h2 id="h-in">1 · Your clip</h2>
+    <div class="rec-row">
+      <button id="recBtn" type="button" aria-label="Start recording">REC</button>
+      <div class="rec-info">
+        <span id="timer">0:00</span>
+        <span class="or">or <label class="file" for="fileIn">pick a video</label> you already filmed</span>
+        <input id="fileIn" type="file" accept="video/*,audio/*">
+      </div>
+    </div>
+    <audio id="origAudio" controls hidden></audio>
+  </section>
+
+  <section aria-labelledby="h-voice">
+    <h2 id="h-voice">2 · Voice</h2>
+    <div class="presets" role="group" aria-label="Voice presets">
+      <button class="preset" type="button" data-st="8" data-fm="1.17" aria-pressed="true">Girl<small>natural</small></button>
+      <button class="preset" type="button" data-st="11" data-fm="1.22" aria-pressed="false">Girl, higher<small>if yours is deep</small></button>
+      <button class="preset" type="button" data-st="-5" data-fm="0.88" aria-pressed="false">Deep<small>big guy</small></button>
+      <button class="preset" type="button" data-st="12" data-fm="1.45" aria-pressed="false">Chipmunk<small>obviously fake</small></button>
+    </div>
+    <div class="slider">
+      <div><label for="pitch">Pitch</label><output id="pitchOut">+8</output></div>
+      <input id="pitch" type="range" min="-12" max="14" step="1" value="8">
+    </div>
+    <div class="slider">
+      <div><label for="formant">Voice body (formant)</label><output id="formantOut">1.17</output></div>
+      <input id="formant" type="range" min="0.8" max="1.5" step="0.01" value="1.17">
+    </div>
+    <p class="tip">Pitch alone sounds like a chipmunk. Raising the voice body a little is what makes it sound like a different person.</p>
+    <button id="procBtn" class="btn pop" type="button" disabled>Change voice</button>
+    <audio id="outAudio" controls hidden></audio>
+  </section>
+
+  <section aria-labelledby="h-out">
+    <h2 id="h-out">3 · Send it</h2>
+    <button id="videoBtn" class="btn" type="button" disabled>Make video for Snapchat</button>
+    <video id="outVideo" controls playsinline hidden></video>
+    <div class="row">
+      <button id="shareBtn" class="btn pop" type="button" hidden>Share</button>
+      <button id="saveBtn" class="btn" type="button" hidden>Save</button>
+    </div>
+    <p class="tip">Snapchat takes videos from your camera roll: save the video, then send it from Memories → Camera Roll.</p>
+  </section>
+
+  <p id="status" role="status"></p>
+</main>
+
+<video id="srcVideo" playsinline muted hidden></video>
+<script src="dsp.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const status = (msg, err) => { $("status").textContent = msg; $("status").className = err ? "err" : ""; };
+  const MAX_SECONDS = 60;
+
+  let ctx = null;
+  const audioCtx = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
+
+  let source = null;      // { samples: Float32Array, sr, videoFile? }
+  let processed = null;   // AudioBuffer
+  let outFile = null;     // File to share/save
+
+  // ---------- input: record ----------
+  let recorder = null, chunks = [], timerId = null, startedAt = 0;
+  $("recBtn").addEventListener("click", async () => {
+    if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+    try {
+      audioCtx().resume();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+      chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        clearInterval(timerId);
+        $("recBtn").classList.remove("on"); $("recBtn").textContent = "REC"; $("recBtn").setAttribute("aria-label", "Start recording");
+        await loadBlob(new Blob(chunks, { type: recorder.mimeType }), null);
+      };
+      recorder.start();
+      startedAt = Date.now();
+      $("recBtn").classList.add("on"); $("recBtn").textContent = "STOP"; $("recBtn").setAttribute("aria-label", "Stop recording");
+      status("Recording… tap STOP when you're done.");
+      timerId = setInterval(() => {
+        const s = Math.floor((Date.now() - startedAt) / 1000);
+        $("timer").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+        if (s >= MAX_SECONDS) recorder.stop();
+      }, 250);
+    } catch (e) {
+      status("Couldn't use the microphone. Allow microphone access for this site, or pick a video instead.", true);
+    }
+  });
+
+  // ---------- input: file ----------
+  $("fileIn").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    audioCtx().resume();
+    await loadBlob(file, file.type.startsWith("video/") ? file : null);
+    e.target.value = "";
+  });
+
+  async function loadBlob(blob, videoFile) {
+    status("Loading…");
+    try {
+      const buf = await audioCtx().decodeAudioData(await blob.arrayBuffer());
+      const len = Math.min(buf.length, Math.floor(buf.sampleRate * MAX_SECONDS));
+      const mono = new Float32Array(len);
+      for (let c = 0; c < buf.numberOfChannels; c++) {
+        const ch = buf.getChannelData(c);
+        for (let i = 0; i < len; i++) mono[i] += ch[i] / buf.numberOfChannels;
+      }
+      source = { samples: mono, sr: buf.sampleRate, videoFile };
+      const a = $("origAudio"); a.src = URL.createObjectURL(blob); a.hidden = false;
+      $("timer").textContent = `${Math.floor(len / buf.sampleRate / 60)}:${String(Math.round(len / buf.sampleRate) % 60).padStart(2, "0")}`;
+      $("procBtn").disabled = false;
+      resetOutput();
+      status(buf.length > len ? `Loaded. Only the first ${MAX_SECONDS} seconds are used.` : "Loaded. Pick a voice and tap Change voice.");
+    } catch {
+      status("Couldn't read that file's sound. Try a different video, or record here.", true);
+    }
+  }
+
+  function resetOutput() {
+    processed = null; outFile = null;
+    $("outAudio").hidden = true; $("outVideo").hidden = true;
+    $("videoBtn").disabled = true; $("shareBtn").hidden = true; $("saveBtn").hidden = true;
+  }
+
+  // ---------- voice settings ----------
+  const pitch = $("pitch"), formant = $("formant");
+  const showVals = () => {
+    $("pitchOut").textContent = (pitch.value > 0 ? "+" : "") + pitch.value;
+    $("formantOut").textContent = Number(formant.value).toFixed(2);
+  };
+  document.querySelectorAll(".preset").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".preset").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    pitch.value = b.dataset.st; formant.value = b.dataset.fm; showVals();
+  }));
+  [pitch, formant].forEach((el) => el.addEventListener("input", () => {
+    document.querySelectorAll(".preset").forEach((x) => x.setAttribute("aria-pressed", "false"));
+    showVals();
+  }));
+
+  // ---------- process ----------
+  $("procBtn").addEventListener("click", () => {
+    if (!source) return;
+    $("procBtn").disabled = true;
+    status("Changing voice…");
+    setTimeout(() => {
+      try {
+        const out = VoiceDSP.changeVoice(source.samples, source.sr, Number(pitch.value), Number(formant.value));
+        processed = audioCtx().createBuffer(1, out.length, source.sr);
+        processed.copyToChannel(out, 0);
+        const wav = toWav(out, source.sr);
+        const a = $("outAudio"); a.src = URL.createObjectURL(wav); a.hidden = false;
+        outFile = new File([wav], "voice.wav", { type: "audio/wav" });
+        $("videoBtn").disabled = false;
+        showShare();
+        status("Done. Have a listen, then make the video.");
+      } catch (e) {
+        status("Something went wrong while changing the voice. Try a shorter clip.", true);
+      } finally {
+        $("procBtn").disabled = false;
+      }
+    }, 30);
+  });
+
+  function toWav(samples, sr) {
+    const buf = new ArrayBuffer(44 + samples.length * 2);
+    const v = new DataView(buf);
+    const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, "data"); v.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 0x7fff, true);
+    return new Blob([buf], { type: "audio/wav" });
+  }
+
+  // ---------- video ----------
+  $("videoBtn").addEventListener("click", async () => {
+    if (!processed) return;
+    const types = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+    const mime = types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    const canvas = document.createElement("canvas");
+    if (!mime || !canvas.captureStream) { status("This browser can't make videos. Use Save to keep the sound file instead.", true); return; }
+
+    $("videoBtn").disabled = true;
+    status("Making the video… this takes as long as the clip.");
+    const ac = audioCtx(); await ac.resume();
+
+    let vid = null;
+    if (source.videoFile) {
+      vid = $("srcVideo");
+      vid.src = URL.createObjectURL(source.videoFile);
+      await new Promise((r) => (vid.onloadedmetadata = r));
+      const scale = Math.min(1, 1280 / Math.max(vid.videoWidth, vid.videoHeight));
+      canvas.width = Math.round(vid.videoWidth * scale); canvas.height = Math.round(vid.videoHeight * scale);
+    } else {
+      canvas.width = 720; canvas.height = 1280;
+    }
+    const g = canvas.getContext("2d");
+    const dest = ac.createMediaStreamDestination();
+    const analyser = ac.createAnalyser(); analyser.fftSize = 256;
+    const src = ac.createBufferSource(); src.buffer = processed;
+    src.connect(dest); src.connect(analyser);
+    const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+    const parts = [];
+    rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+    let running = true;
+    const draw = () => {
+      if (!running) return;
+      if (vid) {
+        g.drawImage(vid, 0, 0, canvas.width, canvas.height);
+      } else {
+        const grad = g.createLinearGradient(0, 0, 0, canvas.height);
+        grad.addColorStop(0, "#ff4f8b"); grad.addColorStop(1, "#ffb347");
+        g.fillStyle = grad; g.fillRect(0, 0, canvas.width, canvas.height);
+        analyser.getByteFrequencyData(bins);
+        g.fillStyle = "rgba(255,255,255,0.9)";
+        const n = 32, bw = canvas.width / n;
+        for (let i = 0; i < n; i++) {
+          const h = (bins[i + 2] / 255) * canvas.height * 0.35 + 8;
+          g.fillRect(i * bw + bw * 0.2, canvas.height / 2 - h / 2, bw * 0.6, h);
+        }
+      }
+      requestAnimationFrame(draw);
+    };
+
+    const done = new Promise((r) => (rec.onstop = r));
+    rec.start(250);
+    if (vid) { vid.currentTime = 0; await vid.play().catch(() => {}); }
+    draw();
+    src.start();
+    src.onended = () => { running = false; if (vid) vid.pause(); rec.stop(); };
+    await done;
+
+    const ext = mime.startsWith("video/mp4") ? "mp4" : "webm";
+    const blob = new Blob(parts, { type: mime.split(";")[0] });
+    outFile = new File([blob], `voice.${ext}`, { type: blob.type });
+    const v = $("outVideo"); v.src = URL.createObjectURL(blob); v.hidden = false;
+    $("videoBtn").disabled = false;
+    showShare();
+    status(ext === "mp4" ? "Video ready. Share it or save it to your camera roll." : "Video ready (WebM). Some apps prefer MP4; Safari on iPhone makes MP4.");
+  });
+
+  // ---------- share / save ----------
+  function showShare() {
+    const canShare = outFile && navigator.canShare && navigator.canShare({ files: [outFile] });
+    $("shareBtn").hidden = !canShare;
+    $("saveBtn").hidden = !outFile;
+  }
+  $("shareBtn").addEventListener("click", async () => {
+    try { await navigator.share({ files: [outFile] }); }
+    catch (e) { if (e.name !== "AbortError") status("Sharing didn't work here. Use Save instead.", true); }
+  });
+  $("saveBtn").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(outFile); a.download = outFile.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    $("recBtn").disabled = true;
+    status("Recording isn't available in this browser. You can still pick a video.");
+  }
+})();
+</script>
+</body>
+</html>
